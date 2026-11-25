@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+.env
+venv/
+.venv/
+mlruns/
+mlflow.db
+logs/
+# DVC tracks large datasets; keep processed export in .gitignore or track via DVC as preferred
+!data/processed/
