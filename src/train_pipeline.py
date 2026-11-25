@@ -126,10 +126,18 @@ def _log_model_and_artifacts(
 
             registered_version: str | None = None
             if should_register:
-                model_uri = f"runs:/{run_id}/model_artifacts"
-                mv = mlflow.register_model(model_uri=model_uri, name=registered_model_name)
-                registered_version = str(mv.version)
                 client = MlflowClient()
+                try:
+                    client.create_registered_model(registered_model_name)
+                except Exception:
+                    pass
+                artifact_source = f"{run.info.artifact_uri}/model_artifacts"
+                mv = client.create_model_version(
+                    name=registered_model_name,
+                    source=artifact_source,
+                    run_id=run_id,
+                )
+                registered_version = str(mv.version)
                 client.set_registered_model_tag(
                     registered_model_name,
                     "active_model_type",
