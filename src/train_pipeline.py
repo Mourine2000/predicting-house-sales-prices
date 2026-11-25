@@ -166,12 +166,25 @@ def run_training_pipeline(
     y_all = cleaned_df["sale_price"].to_numpy(dtype=float)
 
     test_size = 0.2 if len(cleaned_df) >= 10 else 0.25
-    x_train, x_val, y_train, y_val = train_test_split(
+    split_out = train_test_split(
         x_all,
         y_all,
         test_size=test_size,
         random_state=42,
     )
+    raw_x_train, raw_x_val, raw_y_train, raw_y_val = split_out
+    x_train = (
+        raw_x_train.copy()
+        if isinstance(raw_x_train, pd.DataFrame)
+        else pd.DataFrame(raw_x_train, columns=FEATURE_COLUMNS)
+    )
+    x_val = (
+        raw_x_val.copy()
+        if isinstance(raw_x_val, pd.DataFrame)
+        else pd.DataFrame(raw_x_val, columns=FEATURE_COLUMNS)
+    )
+    y_train = np.asarray(raw_y_train, dtype=float)
+    y_val = np.asarray(raw_y_val, dtype=float)
 
     # 1. Baseline LinearRegression model (adapted from Task 4)
     baseline_model = LinearRegression()
