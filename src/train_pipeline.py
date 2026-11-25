@@ -173,15 +173,16 @@ def run_training_pipeline(
         random_state=42,
     )
     raw_x_train, raw_x_val, raw_y_train, raw_y_val = split_out
+    col_index = pd.Index(FEATURE_COLUMNS)
     x_train = (
         raw_x_train.copy()
         if isinstance(raw_x_train, pd.DataFrame)
-        else pd.DataFrame(raw_x_train, columns=FEATURE_COLUMNS)
+        else pd.DataFrame(raw_x_train, columns=col_index)
     )
     x_val = (
         raw_x_val.copy()
         if isinstance(raw_x_val, pd.DataFrame)
-        else pd.DataFrame(raw_x_val, columns=FEATURE_COLUMNS)
+        else pd.DataFrame(raw_x_val, columns=col_index)
     )
     y_train = np.asarray(raw_y_train, dtype=float)
     y_val = np.asarray(raw_y_val, dtype=float)
