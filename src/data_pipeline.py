@@ -31,6 +31,16 @@ FEATURE_COLUMNS: list[str] = [
 ]
 
 
+def _as_float_series(df: pd.DataFrame, col: str) -> pd.Series:
+    """Convert a DataFrame column to a float Series with narrow typing for Pyright."""
+    raw = df[col]
+    if isinstance(raw, pd.Series):
+        converted = pd.to_numeric(raw, errors="coerce")
+        if isinstance(converted, pd.Series):
+            return converted.astype(float)
+    return pd.Series([np.nan] * len(df), index=df.index, dtype=float)
+
+
 def load_raw_data(csv_path: Path) -> pd.DataFrame:
     """Load raw house sales CSV from disk."""
     return pd.read_csv(csv_path)
@@ -62,15 +72,17 @@ def clean_house_sales(df: pd.DataFrame) -> pd.DataFrame:
     cleaned["sale_date"] = filled_dates.dt.strftime("%Y-%m-%d").astype(str)
 
     # Impute months_listed with mean rounded to 1 decimal place
-    months_numeric = pd.to_numeric(cleaned["months_listed"], errors="coerce")
-    months_mean_raw = months_numeric.mean()
-    months_mean = round(float(months_mean_raw), 1) if pd.notna(months_mean_raw) else 0.0
+    months_numeric = _as_float_series(cleaned, "months_listed")
+    months_mean_val = float(months_numeric.mean()) if not months_numeric.dropna().empty else 0.0
+    months_mean = round(months_mean_val, 1) if np.isfinite(months_mean_val) else 0.0
     cleaned["months_listed"] = months_numeric.fillna(months_mean).round(1).astype(float)
 
     # Impute bedrooms with mean rounded to nearest integer
-    bedrooms_numeric = pd.to_numeric(cleaned["bedrooms"], errors="coerce")
-    bedrooms_mean_raw = bedrooms_numeric.mean()
-    bedrooms_mean = int(round(float(bedrooms_mean_raw))) if pd.notna(bedrooms_mean_raw) else 1
+    bedrooms_numeric = _as_float_series(cleaned, "bedrooms")
+    bedrooms_mean_val = (
+        float(bedrooms_numeric.mean()) if not bedrooms_numeric.dropna().empty else 1.0
+    )
+    bedrooms_mean = int(round(bedrooms_mean_val)) if np.isfinite(bedrooms_mean_val) else 1
     cleaned["bedrooms"] = bedrooms_numeric.fillna(bedrooms_mean).round(0).astype(int)
 
     # Standardize house_type labels and fill missing with mode
@@ -80,15 +92,22 @@ def clean_house_sales(df: pd.DataFrame) -> pd.DataFrame:
     cleaned["house_type"] = house_type_series.fillna(fallback_type).astype(str)
 
     # Strip ' sq.m.' suffix from area and impute missing values with mean
-    area_str = cleaned["area"].astype("string").str.replace(" sq.m.", "", regex=False).str.strip()
-    area_numeric = pd.to_numeric(area_str, errors="coerce")
-    area_mean_raw = area_numeric.mean()
-    area_mean = round(float(area_mean_raw), 1) if pd.notna(area_mean_raw) else 50.0
-    cleaned["area"] = area_numeric.fillna(area_mean).round(1).astype(float)
+    area_raw = cleaned["area"].astype("string").str.replace(" sq.m.", "", regex=False).str.strip()
+    area_numeric = pd.to_numeric(area_raw, errors="coerce")
+    area_series = (
+        area_numeric.astype(float)
+        if isinstance(area_numeric, pd.Series)
+        else _as_float_series(cleaned, "area")
+    )
+    area_mean_val = float(area_series.mean()) if not area_series.dropna().empty else 50.0
+    area_mean = round(area_mean_val, 1) if np.isfinite(area_mean_val) else 50.0
+    cleaned["area"] = area_series.fillna(area_mean).round(1).astype(float)
 
     # Cast identifiers and target to clean types
-    cleaned["house_id"] = pd.to_numeric(cleaned["house_id"], errors="coerce").fillna(0).astype(int)
-    cleaned["sale_price"] = pd.to_numeric(cleaned["sale_price"], errors="coerce").astype(float)
+    house_id_series = _as_float_series(cleaned, "house_id").fillna(0.0)
+    sale_price_series = _as_float_series(cleaned, "sale_price")
+    cleaned["house_id"] = house_id_series.round(0).astype(int)
+    cleaned["sale_price"] = sale_price_series.astype(float)
 
     return cleaned.reset_index(drop=True)
 
@@ -103,8 +122,8 @@ def add_features(df: pd.DataFrame) -> pd.DataFrame:
     featured["month"] = dates.dt.month.astype(int)
     featured["day_of_year"] = dates.dt.dayofyear.astype(int)
 
-    bedrooms_safe = pd.to_numeric(featured["bedrooms"], errors="coerce").fillna(1.0)
-    area_safe = pd.to_numeric(featured["area"], errors="coerce").fillna(0.0)
+    bedrooms_safe = _as_float_series(featured, "bedrooms").fillna(1.0)
+    area_safe = _as_float_series(featured, "area").fillna(0.0)
     denom = (bedrooms_safe + 1.0).replace(0.0, np.nan)
     featured["area_per_bedroom"] = (area_safe / denom).fillna(0.0).round(2).astype(float)
 
@@ -120,7 +139,18 @@ def build_feature_matrix(
 ) -> Tuple[pd.DataFrame, pd.Series]:
     """Build numeric feature matrix X and imputation means from a featured DataFrame."""
     featured = add_features(df)
-    x_df = featured[FEATURE_COLUMNS].apply(pd.to_numeric, errors="coerce")
-    computed_means = fill_means if fill_means is not None else x_df.mean().fillna(0.0)
+    columns_data: dict[str, pd.Series] = {
+        col: _as_float_series(featured, col) for col in FEATURE_COLUMNS
+    }
+    x_df = pd.DataFrame(columns_data, index=featured.index)
+    if fill_means is not None:
+        computed_means = fill_means.reindex(FEATURE_COLUMNS).fillna(0.0).astype(float)
+    else:
+        raw_means = x_df.mean(axis=0)
+        computed_means = pd.Series(
+            {col: float(raw_means[col]) if pd.notna(raw_means[col]) else 0.0 for col in FEATURE_COLUMNS},
+            index=FEATURE_COLUMNS,
+            dtype=float,
+        )
     x_filled = x_df.fillna(computed_means).fillna(0.0)
     return x_filled, computed_means
