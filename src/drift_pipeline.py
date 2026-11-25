@@ -62,8 +62,12 @@ def _statistical_drift_fallback(
     for col in columns:
         if col not in ref_df.columns or col not in curr_df.columns:
             continue
-        ref_vals = pd.to_numeric(ref_df[col], errors="coerce").dropna().to_numpy(dtype=float)
-        curr_vals = pd.to_numeric(curr_df[col], errors="coerce").dropna().to_numpy(dtype=float)
+        ref_num = pd.to_numeric(ref_df[col], errors="coerce")
+        curr_num = pd.to_numeric(curr_df[col], errors="coerce")
+        if not isinstance(ref_num, pd.Series) or not isinstance(curr_num, pd.Series):
+            continue
+        ref_vals = ref_num.dropna().to_numpy(dtype=float)
+        curr_vals = curr_num.dropna().to_numpy(dtype=float)
         if len(ref_vals) == 0 or len(curr_vals) == 0:
             continue
         checked += 1
