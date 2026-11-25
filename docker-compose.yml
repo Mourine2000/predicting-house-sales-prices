@@ -31,7 +31,7 @@ services:
       dockerfile: docker/Dockerfile.app
     container_name: mlsecops-api
     ports:
-      - "8000:8000"
+      - "8001:8000"
     environment:
       - PYTHONPATH=/app
       - MLFLOW_TRACKING_URI=sqlite:///app/mlruns/mlflow.db
@@ -77,7 +77,7 @@ services:
       dockerfile: docker/Dockerfile.airflow
     container_name: mlsecops-airflow
     ports:
-      - "8080:8080"
+      - "8081:8080"
     environment:
       - PYTHONPATH=/app
       - AIRFLOW_HOME=/opt/airflow
