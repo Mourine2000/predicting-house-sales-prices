@@ -146,11 +146,14 @@ def build_feature_matrix(
     if fill_means is not None:
         computed_means = fill_means.reindex(FEATURE_COLUMNS).fillna(0.0).astype(float)
     else:
-        raw_means = x_df.mean(axis=0)
-        computed_means = pd.Series(
-            {col: float(raw_means[col]) if pd.notna(raw_means[col]) else 0.0 for col in FEATURE_COLUMNS},
-            index=FEATURE_COLUMNS,
-            dtype=float,
-        )
+        means_map: dict[str, float] = {}
+        for col in FEATURE_COLUMNS:
+            col_series = x_df[col]
+            if isinstance(col_series, pd.Series):
+                col_mean = float(col_series.mean())
+                means_map[col] = col_mean if np.isfinite(col_mean) else 0.0
+            else:
+                means_map[col] = 0.0
+        computed_means = pd.Series(means_map, index=FEATURE_COLUMNS, dtype=float)
     x_filled = x_df.fillna(computed_means).fillna(0.0)
     return x_filled, computed_means
