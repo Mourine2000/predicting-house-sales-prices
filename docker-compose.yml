@@ -39,6 +39,8 @@ services:
     - ./logs:/app/logs
     - ./reports:/app/reports
     - ./mlruns:/app/mlruns
+    - ./tests:/app/tests
+    - ./.flake8:/app/.flake8
     depends_on:
     - mlflow
     command: uvicorn src.api.main:app --host 0.0.0.0 --port 8000

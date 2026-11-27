@@ -20,7 +20,14 @@ from src.data_pipeline import (
 )
 from src.drift_pipeline import load_logged_predictions, run_drift_pipeline
 from src.predict_pipeline import run_prediction_pipeline
-from src.train_pipeline import run_training_pipeline
+import pickle
+
+import numpy as np
+import pytest
+
+import src.drift_pipeline as drift_mod
+import src.predict_pipeline as predict_mod
+from src.train_pipeline import ModelBundle, run_training_pipeline
 
 
 def test_data_cleaning_and_features(test_config: PipelineConfig) -> None:
@@ -485,3 +492,186 @@ def test_final_coverage_polish(
         lambda self, run_id: (_ for _ in ()).throw(RuntimeError("run not found")),
     )
     assert train_mod._get_latest_registered_rmse(MlflowClient(), "any_model") is None
+
+
+class _DummyRegressor:
+    """Deterministic stub model for unit testing without MLflow tracking."""
+
+    def predict(self, x_df: pd.DataFrame) -> np.ndarray:
+        vals = [(-25000.0 if i == 0 else 150000.0 + i * 10000.0) for i in range(len(x_df))]
+        return np.array(vals, dtype=float)
+
+
+def _make_test_config(tmp_path: Path) -> PipelineConfig:
+    """Create a PipelineConfig pointed strictly at tmp_path."""
+    raw_csv = tmp_path / "data" / "raw" / "house_sales.csv"
+    proc_csv = tmp_path / "data" / "processed" / "house_sales_clean.csv"
+    raw_csv.parent.mkdir(parents=True, exist_ok=True)
+    proc_csv.parent.mkdir(parents=True, exist_ok=True)
+
+    sample_df = pd.DataFrame(
+        {
+            "house_id": [1, 2, 3, 4],
+            "city": ["Budapest", "Debrecen", "Budapest", "Szeged"],
+            "sale_date": ["2025-01-10", "2025-02-14", "2025-03-20", "2025-04-25"],
+            "months_listed": [1.0, 2.5, 0.5, 3.0],
+            "bedrooms": [2, 3, 4, 2],
+            "house_type": ["Apartment", "House", "Apartment", "Condo"],
+            "area": [55.0, 110.0, 78.0, 62.0],
+            "sale_price": [180000.0, 290000.0, 245000.0, 195000.0],
+        }
+    )
+    sample_df.to_csv(raw_csv, index=False)
+    sample_df.to_csv(proc_csv, index=False)
+
+    return PipelineConfig(
+        project_root=tmp_path,
+        raw_data_path=raw_csv,
+        processed_data_path=proc_csv,
+        logs_dir=tmp_path / "logs",
+        reports_dir=tmp_path / "reports",
+        mlflow_tracking_uri=f"sqlite:///{tmp_path / 'mlflow.db'}",
+        experiment_name="test_exp",
+        registered_model_name="test_model",
+        rmse_degradation_ratio=1.15,
+        drift_share_threshold=0.30,
+    )
+
+
+def _make_bundle(feature_columns: list[str], fill_means: dict[str, float]) -> ModelBundle:
+    return ModelBundle(
+        model=_DummyRegressor(),
+        model_type="dummy_rf",
+        feature_columns=feature_columns,
+        fill_means=fill_means,
+    )
+
+
+def test_normalize_records_handles_empty_and_partial_dicts() -> None:
+    empty_df = predict_mod._normalize_records([])
+    assert empty_df.empty
+    assert "house_id" in empty_df.columns
+
+    partial_df = predict_mod._normalize_records([{"area": 85.0}, {"city": "Győr", "bedrooms": 3}])
+    assert len(partial_df) == 2
+    assert list(partial_df["house_id"]) == [1, 2]
+    assert pd.isna(partial_df.loc[0, "city"])
+    assert partial_df.loc[1, "city"] == "Győr"
+    assert partial_df.loc[1, "bedrooms"] == 3
+
+
+def test_load_bundle_from_run_handles_missing_and_valid_pickle(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bundle_path = tmp_path / "model_bundle.pkl"
+    expected_bundle = _make_bundle(feature_columns=["area"], fill_means={"area": 70.0})
+    with bundle_path.open("wb") as f_out:
+        pickle.dump(expected_bundle, f_out)
+
+    class _FakeClientOk:
+        def download_artifacts(self, run_id: str, path: str, dst_path: str) -> str:
+            target = Path(dst_path) / "model_bundle.pkl"
+            target.write_bytes(bundle_path.read_bytes())
+            return str(target)
+
+    monkeypatch.setattr(predict_mod, "MlflowClient", _FakeClientOk)
+    loaded = predict_mod._load_bundle_from_run("run-123")
+    assert loaded is not None
+    assert loaded.model_type == "dummy_rf"
+
+    class _FakeClientFail:
+        def download_artifacts(self, run_id: str, path: str, dst_path: str) -> str:
+            raise RuntimeError("artifact missing")
+
+    monkeypatch.setattr(predict_mod, "MlflowClient", _FakeClientFail)
+    assert predict_mod._load_bundle_from_run("run-missing") is None
+
+
+def test_load_active_model_auto_trains_when_no_versions_and_raises_when_unrecoverable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg = _make_test_config(tmp_path)
+    monkeypatch.setattr(predict_mod.mlflow, "set_tracking_uri", lambda _uri: None)
+    monkeypatch.setattr(predict_mod.mlflow, "set_experiment", lambda _name: None)
+
+    class _EmptyClient:
+        def search_model_versions(self, _filter_str: str) -> list[Any]:
+            return []
+
+    monkeypatch.setattr(predict_mod, "MlflowClient", _EmptyClient)
+
+    trained_bundle = _make_bundle(feature_columns=[], fill_means={})
+    monkeypatch.setattr(
+        predict_mod,
+        "run_training_pipeline",
+        lambda config, trigger_reason: type(
+            "Summary",
+            (),
+            {"run_id": "auto-run-1", "registered_version": "1"},
+        )(),
+    )
+    monkeypatch.setattr(predict_mod, "_load_bundle_from_run", lambda _run_id: trained_bundle)
+
+    bundle, ver = predict_mod.load_active_model(cfg)
+    assert ver == "1"
+    assert bundle.model_type == "dummy_rf"
+
+    monkeypatch.setattr(predict_mod, "_load_bundle_from_run", lambda _run_id: None)
+    with pytest.raises(RuntimeError, match="Unable to load or train"):
+        predict_mod.load_active_model(cfg)
+
+
+def test_run_prediction_pipeline_clips_negative_and_logs_jsonl(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg = _make_test_config(tmp_path)
+    sample_norm = predict_mod._normalize_records([{"area": 60.0}, {"area": 95.0}])
+    empty_means = pd.Series(dtype=float)
+    x_feat, _ = predict_mod.build_feature_matrix(sample_norm, fill_means=empty_means)
+    bundle = _make_bundle(feature_columns=list(x_feat.columns), fill_means=empty_means)
+
+    monkeypatch.setattr(predict_mod, "load_active_model", lambda _cfg: (bundle, "2"))
+    monkeypatch.setattr(predict_mod, "_log_prediction_artifacts_mlflow", lambda **_kwargs: None)
+
+    preds = predict_mod.run_prediction_pipeline(
+        config=cfg,
+        records=[{"area": 60.0}, {"area": 95.0}],
+        log_mlflow_artifact=True,
+    )
+    assert len(preds) == 2
+    assert preds[0].predicted_sale_price == 0.0
+    assert preds[1].predicted_sale_price == 160000.0
+    assert cfg.prediction_log_path.exists()
+    lines = cfg.prediction_log_path.read_text(encoding="utf-8").strip().splitlines()
+    assert len(lines) == 2
+
+
+def test_drift_pipeline_handles_missing_log_and_computes_drift_report(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg = _make_test_config(tmp_path)
+    monkeypatch.setattr(drift_mod.mlflow, "log_artifact", lambda *_args, **_kwargs: None)
+
+    assert not cfg.prediction_log_path.exists()
+    empty_report = drift_mod.run_drift_pipeline(
+        config=cfg,
+        auto_retrain=False,
+        log_mlflow_artifact=False,
+    )
+    assert empty_report.current_rows > 0
+
+    cfg.prediction_log_path.parent.mkdir(parents=True, exist_ok=True)
+    shifted_rows = [
+        '{"house_id": 10, "city": "Budapest", "sale_date": "2026-10-01", "months_listed": 12.0, '
+        '"bedrooms": 8, "house_type": "Villa", "area": 650.0, "predicted_sale_price": 1900000.0}\n',
+        '{"house_id": 11, "city": "Budapest", "sale_date": "2026-10-02", "months_listed": 14.0, '
+        '"bedrooms": 9, "house_type": "Villa", "area": 720.0, "predicted_sale_price": 2100000.0}\n',
+    ]
+    cfg.prediction_log_path.write_text("".join(shifted_rows), encoding="utf-8")
+
+    shifted_report = drift_mod.run_drift_pipeline(
+        config=cfg,
+        auto_retrain=False,
+        log_mlflow_artifact=False,
+    )
+    assert shifted_report.current_rows == 2
