@@ -5,93 +5,90 @@ services:
       dockerfile: docker/Dockerfile.app
     container_name: mlsecops-mlflow
     ports:
-      - "5000:5000"
+    - 5000:5000
     environment:
-      - PYTHONPATH=/app
-      - MLFLOW_TRACKING_URI=sqlite:///app/mlruns/mlflow.db
-      - RAW_DATA_PATH=/app/data/raw/house_sales.csv
-      - PROCESSED_DATA_PATH=/app/data/processed/house_sales_clean.csv
-      - LOGS_DIR=/app/logs
-      - REPORTS_DIR=/app/reports
+    - PYTHONPATH=/app
+    - MLFLOW_TRACKING_URI=sqlite:///app/mlruns/mlflow.db
+    - RAW_DATA_PATH=/app/data/raw/house_sales.csv
+    - PROCESSED_DATA_PATH=/app/data/processed/house_sales_clean.csv
+    - LOGS_DIR=/app/logs
+    - REPORTS_DIR=/app/reports
     volumes:
-      - ./data:/app/data
-      - ./logs:/app/logs
-      - ./reports:/app/reports
-      - ./mlruns:/app/mlruns
-    command: >
-      mlflow server
-      --backend-store-uri sqlite:///app/mlruns/mlflow.db
-      --default-artifact-root /app/mlruns/artifacts
-      --host 0.0.0.0
-      --port 5000
+    - ./data:/app/data
+    - ./logs:/app/logs
+    - ./reports:/app/reports
+    - ./mlruns:/app/mlruns
+    command: 'mlflow server --backend-store-uri sqlite:///app/mlruns/mlflow.db --default-artifact-root
+      /app/mlruns/artifacts --host 0.0.0.0 --port 5000
 
+      '
   api:
     build:
       context: .
       dockerfile: docker/Dockerfile.app
     container_name: mlsecops-api
     ports:
-      - "8001:8000"
+    - 8001:8000
     environment:
-      - PYTHONPATH=/app
-      - MLFLOW_TRACKING_URI=sqlite:///app/mlruns/mlflow.db
-      - RAW_DATA_PATH=/app/data/raw/house_sales.csv
-      - PROCESSED_DATA_PATH=/app/data/processed/house_sales_clean.csv
-      - LOGS_DIR=/app/logs
-      - REPORTS_DIR=/app/reports
+    - PYTHONPATH=/app
+    - MLFLOW_TRACKING_URI=sqlite:///app/mlruns/mlflow.db
+    - RAW_DATA_PATH=/app/data/raw/house_sales.csv
+    - PROCESSED_DATA_PATH=/app/data/processed/house_sales_clean.csv
+    - LOGS_DIR=/app/logs
+    - REPORTS_DIR=/app/reports
     volumes:
-      - ./data:/app/data
-      - ./logs:/app/logs
-      - ./reports:/app/reports
-      - ./mlruns:/app/mlruns
+    - ./data:/app/data
+    - ./logs:/app/logs
+    - ./reports:/app/reports
+    - ./mlruns:/app/mlruns
     depends_on:
-      - mlflow
+    - mlflow
     command: uvicorn src.api.main:app --host 0.0.0.0 --port 8000
-
   streamlit:
     build:
       context: .
       dockerfile: docker/Dockerfile.app
     container_name: mlsecops-streamlit
     ports:
-      - "8501:8501"
+    - 8501:8501
     environment:
-      - PYTHONPATH=/app
-      - MLFLOW_TRACKING_URI=sqlite:///app/mlruns/mlflow.db
-      - RAW_DATA_PATH=/app/data/raw/house_sales.csv
-      - PROCESSED_DATA_PATH=/app/data/processed/house_sales_clean.csv
-      - LOGS_DIR=/app/logs
-      - REPORTS_DIR=/app/reports
+    - PYTHONPATH=/app
+    - MLFLOW_TRACKING_URI=sqlite:///app/mlruns/mlflow.db
+    - RAW_DATA_PATH=/app/data/raw/house_sales.csv
+    - PROCESSED_DATA_PATH=/app/data/processed/house_sales_clean.csv
+    - LOGS_DIR=/app/logs
+    - REPORTS_DIR=/app/reports
     volumes:
-      - ./data:/app/data
-      - ./logs:/app/logs
-      - ./reports:/app/reports
-      - ./mlruns:/app/mlruns
+    - ./data:/app/data
+    - ./logs:/app/logs
+    - ./reports:/app/reports
+    - ./mlruns:/app/mlruns
     depends_on:
-      - api
+    - api
     command: streamlit run streamlit_app/app.py --server.address=0.0.0.0 --server.port=8501
-
   airflow:
     build:
       context: .
       dockerfile: docker/Dockerfile.airflow
     container_name: mlsecops-airflow
     ports:
-      - "8081:8080"
+    - 8081:8080
     environment:
-      - PYTHONPATH=/app
-      - AIRFLOW_HOME=/opt/airflow
-      - AIRFLOW__CORE__LOAD_EXAMPLES=False
-      - MLFLOW_TRACKING_URI=/app/mlruns/mlflow.db
-      - RAW_DATA_PATH=/app/data/raw/house_sales.csv
-      - PROCESSED_DATA_PATH=/app/data/processed/house_sales_clean.csv
-      - LOGS_DIR=/app/logs
-      - REPORTS_DIR=/app/reports
+    - PYTHONPATH=/app
+    - AIRFLOW_HOME=/opt/airflow
+    - AIRFLOW__CORE__LOAD_EXAMPLES=False
+    - AIRFLOW__WEBSERVER__WORKERS=1
+    - AIRFLOW__WEBSERVER__WEB_SERVER_MASTER_TIMEOUT=300
+    - MLFLOW_TRACKING_URI=sqlite:///app/mlruns/mlflow.db
+    - RAW_DATA_PATH=/app/data/raw/house_sales.csv
+    - PROCESSED_DATA_PATH=/app/data/processed/house_sales_clean.csv
+    - LOGS_DIR=/app/logs
+    - REPORTS_DIR=/app/reports
     volumes:
-      - ./data:/app/data
-      - ./logs:/app/logs
-      - ./reports:/app/reports
-      - ./mlruns:/app/mlruns
-      - ./airflow/dags:/opt/airflow/dags
+    - ./airflow/dags:/opt/airflow/dags
+    - ./data:/app/data
+    - ./logs:/app/logs
+    - ./reports:/app/reports
+    - ./mlruns:/app/mlruns
     depends_on:
-      - mlflow
+    - mlflow
