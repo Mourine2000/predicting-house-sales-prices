@@ -77,6 +77,7 @@ services:
     - AIRFLOW__CORE__LOAD_EXAMPLES=False
     - AIRFLOW__WEBSERVER__WORKERS=1
     - AIRFLOW__WEBSERVER__WEB_SERVER_MASTER_TIMEOUT=300
+    - AIRFLOW__DATABASE__SQL_ALCHEMY_CONN=sqlite:////opt/airflow/airflow.db
     - MLFLOW_TRACKING_URI=sqlite:///app/mlruns/mlflow.db
     - RAW_DATA_PATH=/app/data/raw/house_sales.csv
     - PROCESSED_DATA_PATH=/app/data/processed/house_sales_clean.csv
@@ -90,3 +91,9 @@ services:
     - ./mlruns:/app/mlruns
     depends_on:
     - mlflow
+    command: sh -c 'rm -f /opt/airflow/airflow-webserver.pid /opt/airflow/airflow-scheduler.pid
+      && airflow db migrate && (airflow users create --username admin --password admin
+      --firstname Admin --lastname User --role Admin --email admin@example.com ||
+      true) && airflow scheduler >/opt/airflow/scheduler.log 2>&1 & airflow triggerer
+      >/opt/airflow/triggerer.log 2>&1 & exec airflow webserver --hostname 0.0.0.0
+      --port 8080 --workers 1'
