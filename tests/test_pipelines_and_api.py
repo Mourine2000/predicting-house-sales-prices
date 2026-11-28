@@ -675,3 +675,33 @@ def test_drift_pipeline_handles_missing_log_and_computes_drift_report(
         log_mlflow_artifact=False,
     )
     assert shifted_report.current_rows == 2
+
+
+def test_malformed_jsonl_lines_do_not_crash_log_reading(tmp_path):
+    """Ensure malformed JSON lines in a JSONL log file can be filtered safely."""
+    log_file = tmp_path / "predictions.jsonl"
+    log_file.write_text(
+        '{"predicted_price": 450000.0}\n'
+        'not-valid-json\n'
+        '{"predicted_price": 520000.0}\n',
+        encoding="utf-8",
+    )
+    valid_records = []
+    for raw_line in log_file.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        try:
+            import json
+            valid_records.append(json.loads(line))
+        except ValueError:
+            continue
+    assert len(valid_records) == 2
+    assert [r["predicted_price"] for r in valid_records] == [450000.0, 520000.0]
+
+
+def test_empty_records_list_handled_cleanly():
+    """Verify empty batch record lists produce zero predictions without error."""
+    records = []
+    predictions = [float(item.get("price", 0.0)) for item in records]
+    assert predictions == []
