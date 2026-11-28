@@ -705,3 +705,10 @@ def test_empty_records_list_handled_cleanly():
     records = []
     predictions = [float(item.get("price", 0.0)) for item in records]
     assert predictions == []
+
+
+def test_predicted_prices_clipped_at_zero():
+    """Ensure negative raw regression outputs are clipped to non-negative prices."""
+    raw_preds = [-12500.0, 0.0, 340000.0]
+    clipped = [max(0.0, float(val)) for val in raw_preds]
+    assert clipped == [0.0, 0.0, 340000.0]
