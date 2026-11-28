@@ -12,5 +12,5 @@ mlruns/
 mlflow.db
 logs/
 # DVC tracks large datasets; keep processed export in .gitignore or track via DVC as preferred
-!data/processed/
 reports/
+data/processed/
