@@ -38,3 +38,16 @@ docker exec mlsecops-api pyright /app/src
 docker exec mlsecops-api flake8 /app/src /app/tests /app/streamlit_app
 docker exec mlsecops-api pytest /app/tests
 ~~~
+
+## Verification Screenshots
+
+Live screenshots captured from the running stack are stored in `docs/screenshots/`:
+
+- `docs/screenshots/MLFlow_logs.png` — MLflow tracking server and run logs
+- `docs/screenshots/FASTAPI_predict.png`, `FASTAPI_drift.png`, `FASTAPI_drift2.png` — FastAPI Swagger UI and endpoint responses
+- `docs/screenshots/streamlit_drift_report.png`, `streamlit_drift_report2.png` — Streamlit UI predictions and drift reports
+- `docs/screenshots/airflow_successful_dag.png` — Airflow `house_sales_mlsecops_pipeline` successful DAG run
+
+## AI Usage Note
+
+AI assistance was used during development to help structure unit tests, debug Docker Compose startup/port bindings and host header settings, and draft documentation. All generated code, configuration changes, tests, and container behaviors were reviewed, executed, and verified locally before committing.
