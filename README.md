@@ -58,3 +58,17 @@ AI assistance was used during development to help structure unit tests, debug Do
 - **Container startup supervision:** `mlsecops-airflow` manages background scheduler/triggerer processes alongside a single-worker webserver in the container command; a dedicated multi-service process manager or separate containers per component would improve fault isolation.
 - **Host file ownership on bind mounts:** Files created inside containers on bind-mounted paths (`./logs`, `./reports`, `./mlruns`) can be owned by `root` on the host unless user/group mapping or post-run permission cleanup is applied.
 - **Test runner environment:** `pytest` runs inside `mlsecops-api` via mounted `/app/tests`; adding `pytest-cov` directly to the API image or a dedicated CI runner would allow automated coverage enforcement in a single command.
+
+## Repository Structure
+
+~~~text
+mlsecops-realestate/
+├── airflow/dags/          # Airflow DAG (house_sales_mlsecops_pipeline)
+├── data/raw/              # Source house_sales.csv dataset
+├── docker/                # Container Dockerfiles (python:3.12-slim)
+├── docs/screenshots/      # Live screenshots of MLflow, FastAPI, Streamlit, and Airflow
+├── src/                   # Data, training, prediction, drift pipelines, and FastAPI app
+├── streamlit_app/         # Streamlit interactive dashboard
+├── tests/                 # Pytest unit test suite
+└── docker-compose.yml     # Multi-service container orchestration
+~~~
