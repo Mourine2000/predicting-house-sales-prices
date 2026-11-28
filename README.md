@@ -72,3 +72,10 @@ mlsecops-realestate/
 ├── tests/                 # Pytest unit test suite
 └── docker-compose.yml     # Multi-service container orchestration
 ~~~
+
+## End-to-End Smoke-Test Workflow
+
+1. **Train & Register Model:** `POST http://127.0.0.1:8001/train` logs metrics (`rmse`, `mae`, `r2`) and registers `house_sale_price_regressor` in MLflow (`http://127.0.0.1:5000`).
+2. **Batch Prediction & Logging:** `POST http://127.0.0.1:8001/predict` returns house price estimates and appends structured entries to `./logs`.
+3. **Drift Detection:** `POST http://127.0.0.1:8001/drift` evaluates feature/target drift and writes HTML/JSON reports to `./reports`.
+4. **Orchestration & UI:** Unpause and trigger `house_sales_mlsecops_pipeline` in Airflow (`http://127.0.0.1:8081`) and inspect predictions and drift reports in Streamlit (`http://127.0.0.1:8501`).
