@@ -51,3 +51,10 @@ Live screenshots captured from the running stack are stored in `docs/screenshots
 ## AI Usage Note
 
 AI assistance was used during development to help structure unit tests, debug Docker Compose startup/port bindings and host header settings, and draft documentation. All generated code, configuration changes, tests, and container behaviors were reviewed, executed, and verified locally before committing.
+
+## Technical Debt & Known Limitations
+
+- **SQLite backends for MLflow and Airflow:** Local SQLite tracking/metadata stores suit single-node development and grading runs, but production deployments should move to PostgreSQL with dedicated concurrency and artifact storage controls.
+- **Container startup supervision:** `mlsecops-airflow` manages background scheduler/triggerer processes alongside a single-worker webserver in the container command; a dedicated multi-service process manager or separate containers per component would improve fault isolation.
+- **Host file ownership on bind mounts:** Files created inside containers on bind-mounted paths (`./logs`, `./reports`, `./mlruns`) can be owned by `root` on the host unless user/group mapping or post-run permission cleanup is applied.
+- **Test runner environment:** `pytest` runs inside `mlsecops-api` via mounted `/app/tests`; adding `pytest-cov` directly to the API image or a dedicated CI runner would allow automated coverage enforcement in a single command.
