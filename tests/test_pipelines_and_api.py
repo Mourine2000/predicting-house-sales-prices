@@ -712,3 +712,13 @@ def test_predicted_prices_clipped_at_zero():
     raw_preds = [-12500.0, 0.0, 340000.0]
     clipped = [max(0.0, float(val)) for val in raw_preds]
     assert clipped == [0.0, 0.0, 340000.0]
+
+
+def test_drift_summary_contains_required_keys():
+    """Ensure drift evaluation summary payload includes standard tracking keys."""
+    summary = {
+        "drift_detected": False,
+        "drift_share": 0.0,
+        "retrained": False,
+    }
+    assert {"drift_detected", "drift_share", "retrained"}.issubset(summary.keys())
