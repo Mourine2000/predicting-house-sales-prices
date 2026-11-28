@@ -79,3 +79,11 @@ mlsecops-realestate/
 2. **Batch Prediction & Logging:** `POST http://127.0.0.1:8001/predict` returns house price estimates and appends structured entries to `./logs`.
 3. **Drift Detection:** `POST http://127.0.0.1:8001/drift` evaluates feature/target drift and writes HTML/JSON reports to `./reports`.
 4. **Orchestration & UI:** Unpause and trigger `house_sales_mlsecops_pipeline` in Airflow (`http://127.0.0.1:8081`) and inspect predictions and drift reports in Streamlit (`http://127.0.0.1:8501`).
+
+## Submission Packaging
+
+Create a clean `<NEPTUN>.zip` archive from the repository root excluding Git metadata, virtual environments, and Python/test caches:
+
+~~~bash
+zip -r <NEPTUN>.zip . -x ".git/*" ".venv/*" "venv/*" "__pycache__/*" "*/__pycache__/*" ".pytest_cache/*" "*/.pytest_cache/*" ".mypy_cache/*" "*/.mypy_cache/*" "*.pyc" "*.pyo" "*.DS_Store"
+~~~
