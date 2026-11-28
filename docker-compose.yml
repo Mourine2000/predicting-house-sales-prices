@@ -9,6 +9,7 @@ services:
     environment:
     - PYTHONPATH=/app
     - MLFLOW_TRACKING_URI=sqlite:///app/mlruns/mlflow.db
+    - MLFLOW_SERVER_ALLOWED_HOSTS=mlsecops-mlflow:*,localhost:*,127.0.0.1:*
     - RAW_DATA_PATH=/app/data/raw/house_sales.csv
     - PROCESSED_DATA_PATH=/app/data/processed/house_sales_clean.csv
     - LOGS_DIR=/app/logs
@@ -19,7 +20,7 @@ services:
     - ./reports:/app/reports
     - ./mlruns:/app/mlruns
     command: mlflow server --backend-store-uri sqlite:///app/mlruns/mlflow.db --default-artifact-root
-      /app/mlruns/artifacts --host 0.0.0.0 --port 5000
+      /app/mlruns/artifacts --allowed-hosts "*" --host 0.0.0.0 --port 5000
   api:
     build:
       context: .
