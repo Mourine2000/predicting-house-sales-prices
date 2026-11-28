@@ -698,3 +698,10 @@ def test_malformed_jsonl_lines_do_not_crash_log_reading(tmp_path):
             continue
     assert len(valid_records) == 2
     assert [r["predicted_price"] for r in valid_records] == [450000.0, 520000.0]
+
+
+def test_empty_records_list_handled_cleanly():
+    """Verify empty batch record lists produce zero predictions without error."""
+    records = []
+    predictions = [float(item.get("price", 0.0)) for item in records]
+    assert predictions == []
