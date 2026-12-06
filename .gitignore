@@ -14,3 +14,4 @@ logs/
 # DVC tracks large datasets; keep processed export in .gitignore or track via DVC as preferred
 reports/
 data/processed/
+*.zip
